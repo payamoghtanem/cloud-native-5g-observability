@@ -1,0 +1,65 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-alert-rules
+  namespace: observability
+data:
+  alert-rules.yaml: |
+    groups:
+      - name: 5g_core_alerts
+        interval: 30s
+        rules:
+          # Alert: High subscriber count
+          - alert: HighSubscriberCount
+            expr: open5gs_amf_subscribers_total > 100
+            for: 5m
+            labels:
+              severity: warning
+              component: 5gc-core
+            annotations:
+              summary: "High subscriber count detected"
+              description: "Subscriber count ({{ $value }}) exceeds threshold of 100 for more than 5 minutes"
+
+          # Alert: Low data throughput
+          - alert: LowDataThroughput
+            expr: open5gs_upf_throughput_bytes_per_sec < 100000
+            for: 5m
+            labels:
+              severity: warning
+              component: 5gc-core
+            annotations:
+              summary: "Low data throughput"
+              description: "Data throughput ({{ $value }} bytes/sec) below expected threshold"
+
+          # Alert: Authentication failure rate high
+          - alert: HighAuthFailureRate
+            expr: (open5gs_amf_auth_failures_total / open5gs_amf_auth_attempts_total) > 0.1
+            for: 5m
+            labels:
+              severity: critical
+              component: 5gc-core
+            annotations:
+              summary: "High authentication failure rate"
+              description: "Authentication failure rate {{ $value | humanizePercentage }} exceeds 10%"
+
+          # Alert: Prometheus scrape error
+          - alert: PrometheusScrapeFailed
+            expr: up{job="5gc-core"} == 0
+            for: 2m
+            labels:
+              severity: critical
+              component: prometheus
+            annotations:
+              summary: "Prometheus unable to scrape target"
+              description: "Prometheus cannot scrape 5G core metrics endpoint for more than 2 minutes"
+
+          # Alert: Alertmanager not reachable
+          - alert: AlertmanagerDown
+            expr: up{job="alertmanager"} == 0
+            for: 1m
+            labels:
+              severity: critical
+              component: alertmanager
+            annotations:
+              summary: "Alertmanager is down"
+              description: "Alertmanager is not responding to health checks"

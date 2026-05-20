@@ -1,0 +1,48 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+  namespace: observability
+data:
+  prometheus.yaml: |
+    global:
+      scrape_interval: 15s
+      evaluation_interval: 15s
+      external_labels:
+        cluster: 'local'
+        environment: 'local'
+
+    # Alerting configuration
+    alerting:
+      alertmanagers:
+        - static_configs:
+            - targets:
+                - alertmanager-svc.observability.svc.cluster.local:9093
+
+    # Alert rules
+    rule_files:
+      - '/etc/prometheus/alert-rules/*.yaml'
+
+    scrape_configs:
+      # Prometheus self-monitoring
+      - job_name: 'prometheus'
+        static_configs:
+          - targets: ['localhost:9090']
+
+      # 5G Core metrics from service
+      - job_name: '5gc-core'
+        static_configs:
+          - targets: ['5gc-core-svc.5gc-core.svc.cluster.local:8080']
+        metrics_path: '/metrics'
+        scrape_interval: 15s
+        scrape_timeout: 10s
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: instance
+          - source_labels: [__scheme__]
+            target_label: scheme
+
+      # Kubernetes metrics (future)
+      # - job_name: 'kubernetes-pods'
+      #   kubernetes_sd_configs:
+      #     - role: pod

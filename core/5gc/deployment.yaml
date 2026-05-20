@@ -1,0 +1,201 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: open5gs-config
+  namespace: 5gc-core
+data:
+  amf.yaml: |
+    logger:
+      file: /var/log/open5gs/amf.log
+    amf:
+      sbi:
+        server:
+          - address: 0.0.0.0
+            port: 7777
+      ngap:
+        server:
+          - address: 0.0.0.0
+            port: 38412
+      metrics:
+        server:
+          - address: 0.0.0.0
+            port: 9090
+      plmn_id:
+        mcc: 999
+        mnc: 70
+
+  smf.yaml: |
+    logger:
+      file: /var/log/open5gs/smf.log
+    smf:
+      sbi:
+        server:
+          - address: 0.0.0.0
+            port: 7777
+      pfcp:
+        server:
+          - address: 0.0.0.0
+            port: 8805
+      metrics:
+        server:
+          - address: 0.0.0.0
+            port: 9090
+      
+  upf.yaml: |
+    logger:
+      file: /var/log/open5gs/upf.log
+    upf:
+      pfcp:
+        server:
+          - address: 0.0.0.0
+            port: 8805
+      gtpu:
+        server:
+          - address: 0.0.0.0
+            port: 2152
+      metrics:
+        server:
+          - address: 0.0.0.0
+            port: 9090
+
+  nrf.yaml: |
+    logger:
+      file: /var/log/open5gs/nrf.log
+    nrf:
+      sbi:
+        server:
+          - address: 0.0.0.0
+            port: 7777
+      metrics:
+        server:
+          - address: 0.0.0.0
+            port: 9090
+
+  metrics-exporter.yaml: |
+    # Metrics exporter listens on 8080 and exposes metrics in Prometheus format
+    port: 8080
+    metrics_path: /metrics
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: open5gs-core
+  namespace: 5gc-core
+  labels:
+    app: open5gs
+    component: core
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: open5gs
+      component: core
+  template:
+    metadata:
+      labels:
+        app: open5gs
+        component: core
+    spec:
+      initContainers:
+        # Wait for MongoDB to be ready
+        - name: wait-for-mongodb
+          image: busybox:1.35
+          command: ['sh', '-c', 'until nc -z open5gs-mongodb-svc.5gc-core.svc.cluster.local 27017; do echo waiting for mongodb; sleep 2; done;']
+      
+      containers:
+        - name: open5gs
+          # Note: In production, use a specific Open5GS image or build your own
+          # For MVP, this placeholder shows the structure; actual image deployment would be:
+          # image: ghcr.io/open5gs/open5gs:latest
+          image: open5gs/open5gs:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: sbi
+              containerPort: 7777
+              protocol: TCP
+            - name: ngap
+              containerPort: 38412
+              protocol: TCP
+            - name: pfcp
+              containerPort: 8805
+              protocol: UDP
+            - name: gtpu
+              containerPort: 2152
+              protocol: UDP
+            - name: metrics
+              containerPort: 8080
+              protocol: TCP
+          env:
+            - name: OPEN5GS_LOG_LEVEL
+              value: "debug"
+            - name: MONGODB_HOST
+              value: "open5gs-mongodb-svc.5gc-core.svc.cluster.local"
+            - name: MONGODB_PORT
+              value: "27017"
+          volumeMounts:
+            - name: open5gs-config
+              mountPath: /etc/open5gs
+            - name: open5gs-logs
+              mountPath: /var/log/open5gs
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "500m"
+            limits:
+              memory: "1Gi"
+              cpu: "1000m"
+          livenessProbe:
+            httpGet:
+              path: /metrics
+              port: 8080
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 5
+
+      volumes:
+        - name: open5gs-config
+          configMap:
+            name: open5gs-config
+        - name: open5gs-logs
+          emptyDir: {}
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: 5gc-core-svc
+  namespace: 5gc-core
+  labels:
+    app: open5gs
+    component: core
+spec:
+  type: ClusterIP
+  ports:
+    - name: sbi
+      port: 7777
+      targetPort: 7777
+      protocol: TCP
+    - name: ngap
+      port: 38412
+      targetPort: 38412
+      protocol: TCP
+    - name: pfcp
+      port: 8805
+      targetPort: 8805
+      protocol: UDP
+    - name: gtpu
+      port: 2152
+      targetPort: 2152
+      protocol: UDP
+    - name: metrics
+      port: 8080
+      targetPort: 8080
+      protocol: TCP
+  selector:
+    app: open5gs
+    component: core

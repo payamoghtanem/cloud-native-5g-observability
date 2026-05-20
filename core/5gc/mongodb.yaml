@@ -1,0 +1,111 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: open5gs-mongodb-init
+  namespace: 5gc-core
+data:
+  init.js: |
+    // Initialize MongoDB with Open5GS subscriber data
+    db.createCollection("subscribers");
+    db.subscribers.insertOne({
+      "imsi" : "999700000000001",
+      "imeisv" : "4370816125816151",
+      "msisdn" : [ "82010000001" ],
+      "mtu" : 1400,
+      "slice" : [ {
+        "sst" : 1,
+        "sd" : "000001"
+      } ]
+    });
+    db.subscribers.insertOne({
+      "imsi" : "999700000000002",
+      "imeisv" : "4370816125816152",
+      "msisdn" : [ "82010000002" ],
+      "mtu" : 1400,
+      "slice" : [ {
+        "sst" : 1,
+        "sd" : "000001"
+      } ]
+    });
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: open5gs-mongodb
+  namespace: 5gc-core
+  labels:
+    app: open5gs-mongodb
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: open5gs-mongodb
+  template:
+    metadata:
+      labels:
+        app: open5gs-mongodb
+    spec:
+      containers:
+        - name: mongodb
+          image: mongo:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: mongodb
+              containerPort: 27017
+              protocol: TCP
+          env:
+            - name: MONGO_INITDB_DATABASE
+              value: "open5gs"
+          volumeMounts:
+            - name: mongodb-storage
+              mountPath: /data/db
+            - name: mongodb-init
+              mountPath: /docker-entrypoint-initdb.d
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+          livenessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -c
+                - mongo --eval "db.adminCommand('ping')"
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          readinessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -c
+                - mongo --eval "db.adminCommand('ping')"
+            initialDelaySeconds: 5
+            periodSeconds: 5
+
+      volumes:
+        - name: mongodb-storage
+          emptyDir: {}
+        - name: mongodb-init
+          configMap:
+            name: open5gs-mongodb-init
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: open5gs-mongodb-svc
+  namespace: 5gc-core
+  labels:
+    app: open5gs-mongodb
+spec:
+  type: ClusterIP
+  ports:
+    - name: mongodb
+      port: 27017
+      targetPort: 27017
+      protocol: TCP
+  selector:
+    app: open5gs-mongodb

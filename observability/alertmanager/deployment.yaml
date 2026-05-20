@@ -1,0 +1,121 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alertmanager-config
+  namespace: observability
+data:
+  alertmanager.yaml: |
+    global:
+      resolve_timeout: 5m
+      slack_api_url: ''  # Add Slack webhook URL here (Phase 2)
+    
+    route:
+      receiver: 'default-receiver'
+      group_by: ['alertname', 'cluster', 'severity']
+      group_wait: 10s
+      group_interval: 10s
+      repeat_interval: 12h
+      routes:
+        - match:
+            severity: critical
+          receiver: 'critical-receiver'
+          continue: true
+        - match:
+            severity: warning
+          receiver: 'warning-receiver'
+          continue: true
+
+    receivers:
+      - name: 'default-receiver'
+        # webhook_configs:
+        #   - url: 'http://localhost:5001/'
+
+      - name: 'critical-receiver'
+        # slack_configs:
+        #   - channel: '#alerts-critical'
+        #     title: 'Critical Alert'
+        #     text: '{{ .GroupLabels.alertname }}: {{ .Alerts.Firing | len }} firing'
+
+      - name: 'warning-receiver'
+        # slack_configs:
+        #   - channel: '#alerts-warning'
+        #     title: 'Warning Alert'
+        #     text: '{{ .GroupLabels.alertname }}: {{ .Alerts.Firing | len }} firing'
+
+    inhibit_rules: []
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alertmanager
+  namespace: observability
+  labels:
+    app: alertmanager
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: alertmanager
+  template:
+    metadata:
+      labels:
+        app: alertmanager
+    spec:
+      containers:
+        - name: alertmanager
+          image: prom/alertmanager:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: web
+              containerPort: 9093
+              protocol: TCP
+          volumeMounts:
+            - name: alertmanager-config
+              mountPath: /etc/alertmanager
+            - name: alertmanager-storage
+              mountPath: /alertmanager
+          args:
+            - '--config.file=/etc/alertmanager/alertmanager.yaml'
+            - '--storage.path=/alertmanager'
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "50m"
+            limits:
+              memory: "256Mi"
+              cpu: "200m"
+          livenessProbe:
+            httpGet:
+              path: /-/healthy
+              port: 9093
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: 9093
+            initialDelaySeconds: 5
+            periodSeconds: 5
+      volumes:
+        - name: alertmanager-config
+          configMap:
+            name: alertmanager-config
+        - name: alertmanager-storage
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alertmanager-svc
+  namespace: observability
+  labels:
+    app: alertmanager
+spec:
+  type: ClusterIP
+  ports:
+    - name: web
+      port: 9093
+      targetPort: 9093
+      protocol: TCP
+  selector:
+    app: alertmanager

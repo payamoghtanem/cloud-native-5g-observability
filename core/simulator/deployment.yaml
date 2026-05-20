@@ -1,0 +1,48 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ueransim-simulator
+  namespace: 5gc-core
+  labels:
+    app: ueransim
+    component: simulator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ueransim
+      component: simulator
+  template:
+    metadata:
+      labels:
+        app: ueransim
+        component: simulator
+    spec:
+      initContainers:
+        # Wait for 5G core to be ready
+        - name: wait-for-core
+          image: busybox:1.35
+          command: ['sh', '-c', 'until nc -z 5gc-core-svc.5gc-core.svc.cluster.local 38412; do echo waiting for 5gc-core; sleep 2; done;']
+
+      containers:
+        - name: ueransim
+          # UERANSIM container image
+          image: aligungr/ueransim:latest
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: OPEN5GS_HOST
+              value: "5gc-core-svc.5gc-core.svc.cluster.local"
+            - name: OPEN5GS_NGAP_PORT
+              value: "38412"
+            - name: UE_COUNT
+              value: "5"  # Simulate 5 subscribers
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+          
+          # Note: UERANSIM will connect to 5G core and generate traffic
+          # Logs will show successful authentication and session setup

@@ -1,0 +1,63 @@
+# Environment files
+*.env
+*.env.local
+*.local
+
+# Kubernetes/kubeconfig
+kubeconfig
+kubeconfig-*
+*.kubeconfig
+.kube/
+
+# Terraform
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+.terraform/
+.terraform.lock.hcl
+
+# Secrets
+secrets/
+*.secret
+*.key
+*.pem
+*-secret.yaml
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Build
+dist/
+build/
+*.out
+
+# Logs
+*.log
+logs/
+
+# Node (if any frontend later)
+node_modules/
+package-lock.json
+yarn.lock
+
+# Python (if any scripts)
+__pycache__/
+*.pyc
+venv/
+.env
+
+# Helm generated files
+charts/
+helm/temp/
+
+# Docker
+.dockerignore

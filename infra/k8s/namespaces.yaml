@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: 5gc-core
+  labels:
+    name: 5gc-core
+    description: "5G Core Network Services"
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability
+  labels:
+    name: observability
+    description: "Observability Stack (Prometheus, Grafana, Alertmanager)"
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+  labels:
+    name: monitoring
+    description: "Monitoring Helpers and Exporters"
